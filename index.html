@@ -1461,8 +1461,16 @@ function render(){
   const todo = S.pw && S.todo;
   const slist = S.posts.filter(p => inAsg(p) && (S.tab === '전체' || classOf(p.student_id) === S.tab) && !(todo && hasFb(p.id)));
   // 교사 게시물은 모든 반에 보이고, 고정한 게시물이 맨 위에 와요.
+  // 교사가 반 탭을 보면 학생 작품은 학번 순(같은 학생은 먼저 올린 것부터), 그 밖에는 최신순이에요.
+  // 고정 게시물 → 선생님 게시물 → 학생 작품 순서이고, 상세 창의 이전/다음도 이 순서를 따라요.
+  const byNum = S.pw && S.tab !== '전체';
+  const newest = (a, b) => new Date(b.created_at) - new Date(a.created_at);
   const list = (todo ? [] : S.tposts.filter(inAsg)).concat(slist)
-    .sort((a, b) => (b.pinned - a.pinned) || new Date(b.created_at) - new Date(a.created_at));
+    .sort(byNum
+      ? (a, b) => (!!b.pinned - !!a.pinned) || ((b.author_role === 'teacher') - (a.author_role === 'teacher'))
+          || (a.author_role === 'teacher' ? newest(a, b)
+            : String(a.student_id).localeCompare(String(b.student_id), 'ko', { numeric: true }) || -newest(a, b))
+      : (a, b) => (!!b.pinned - !!a.pinned) || newest(a, b));
   S.listIds = list.map(p => p.id);
   if (!list.length) {
     wall.className = '';
