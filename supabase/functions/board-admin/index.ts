@@ -66,6 +66,19 @@ async function openAssignment(id: unknown, mustBeOpen: boolean) {
   if (mustBeOpen && !data.open) throw new Fail("마감된 과제예요. 진행 중인 과제를 골라 주세요.");
   return data.id as string;
 }
+// 데이터베이스는 한 번에 최대 1000줄까지만 돌려줘요. 그보다 많으면 1000줄씩 나눠서 끝까지 가져와요.
+// (2026-12-01 댓글이 1000개를 넘어 그 뒤에 단 댓글이 화면에 안 보였던 문제)
+async function allRows(table: string, cols: string, order: string, ascending: boolean) {
+  const PAGE = 1000, out: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from(table).select(cols)
+      .order(order, { ascending }).order("id", { ascending })
+      .range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    out.push(...((data ?? []) as Record<string, unknown>[]));
+    if (!data || data.length < PAGE) return { data: out, error: null };
+  }
+}
 function checkPin(pin: string) {
   if (!/^\d{4,6}$/.test(pin)) throw new Fail("PIN은 숫자 4~6자리로 정해 주세요.");
 }
@@ -81,13 +94,14 @@ Deno.serve(async (req) => {
       case "feed": {
         // 작품·댓글은 이 요청으로만 내려가요. 교사는 전부, 학생은 자기 반(허용되면 전체), 로그인 전에는 없음.
         const [pr, cr, gr, ar] = await Promise.all([
-          db.from("board_posts").select("*").order("created_at", { ascending: false }),
-          db.from("board_comments").select("*").order("created_at"),
+          allRows("board_posts", "*", "created_at", false),
+          allRows("board_comments", "*", "created_at", true),
           db.from("board_config").select("key, value"),
           db.from("board_assignments").select("*").order("created_at"),
         ]);
         if (pr.error || cr.error) throw new Fail("게시판을 불러오지 못했어요. 잠시 뒤 다시 해 주세요.");
-        const posts = pr.data ?? [], comments = cr.data ?? [];
+        // deno-lint-ignore no-explicit-any
+        const posts = (pr.data ?? []) as any[], comments = (cr.data ?? []) as any[];
         const cfg = (k: string) => (gr.data ?? []).find((r) => r.key === k)?.value ?? "";
         const crossClass = cfg("cross_class_view") === "1";
         let visible: typeof posts = [], viewer = "";
