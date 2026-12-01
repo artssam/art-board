@@ -1540,7 +1540,7 @@ function renderDetail(keepDraft){
   const canComment = !tp && (S.pw || !S.me || classOf(S.me.id) === classOf(p.student_id));
   const footNote = tp ? '선생님이 올린 예시·공지예요.' : '다른 반 작품은 감상만 할 수 있고 댓글은 달 수 없어요.';
   $('#detail').classList.toggle('noimg', !p.image_path);
-  $('#detail').innerHTML = `
+  const html = `
     <button class="close" id="dClose" aria-label="닫기">×</button>
     <div class="dimg">${navHtml}${p.image_path ? `<img src="${pub(p.image_path)}" alt="${esc(p.title)}" title="누르면 크게 볼 수 있어요"><button class="zbtn" id="dZoom" aria-label="크게 보기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg></button>` : ''}</div>
     <div class="dside">
@@ -1561,9 +1561,21 @@ function renderDetail(keepDraft){
         <button id="cSend">게시</button></div>${S.pw ? `<label class="autonext"><input type="checkbox" id="autoNext" ${store.get('artboard-autonext') ? 'checked' : ''}> 피드백을 남기면 다음 작품으로 넘어가기</label>` : ''}</div>`
       : `<div class="dfoot"><p class="hint" style="margin:6px 0;text-align:center">${footNote}</p></div>`}
     </div>`;
+  /* 새 댓글이 와서 같은 작품을 다시 그릴 때는 댓글 입력칸(dfoot)을 건드리지 않고 나머지만 바꿔요.
+     입력칸을 새로 만들면 휴대폰 키보드가 내려가고, 그 순간 누른 '게시'가 사라진 버튼에 눌려 댓글이 안 올라갔어요. */
+  const det = $('#detail'), oldFoot = det.querySelector('.dfoot');
+  if (keepDraft && det.dataset.post === p.id && oldFoot) {
+    const tmp = document.createElement('div'); tmp.innerHTML = html;
+    const newFoot = tmp.querySelector('.dfoot');
+    if (!!newFoot.querySelector('#cText') !== !!oldFoot.querySelector('#cText')) oldFoot.replaceWith(newFoot); // 댓글 가능 여부가 바뀐 경우만
+    for (const sel of ['.dimg', '.ph', '#dscroll']) {
+      const a = det.querySelector(sel), b = tmp.querySelector(sel);
+      if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
+    }
+  } else { det.innerHTML = html; det.dataset.post = p.id; }
   const ta = $('#cText');
   if (ta) {
-    ta.value = draft;
+    if (ta.value !== draft) ta.value = draft;
     const grow = () => { ta.style.height = '38px'; ta.style.height = Math.max(38, Math.min(ta.scrollHeight, 110)) + 'px'; };
     ta.oninput = grow; grow();
     $('#cSend').onclick = sendComment;
