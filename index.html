@@ -753,6 +753,7 @@ textarea.f{resize:vertical;min-height:72px}
       <p class="mh">설정</p>
     </div>
     <div class="setrow"><div><b>다른 반 작품 보기</b><p class="hint">켜면 학생들이 다른 반 작품도 볼 수 있어요. 댓글은 자기 반 작품에만 달 수 있어요.</p></div><button class="tgl" id="ccTgl" role="switch" aria-checked="false" aria-label="다른 반 작품 보기"></button></div>
+    <div class="setrow"><div><b>학생 댓글 허용</b><p class="hint">끄면 학생들이 댓글을 달 수 없어요. 이미 단 댓글은 그대로 보이고, 선생님 피드백은 계속 남길 수 있어요.</p></div><button class="tgl" id="cmTgl" role="switch" aria-checked="true" aria-label="학생 댓글 허용"></button></div>
     <div class="setrow"><div><b>공용 기기 모드</b><p class="hint">교실 태블릿처럼 한 기기를 여럿이 돌려 쓸 때 켜요. 켠 뒤 로그인한 학생은 2시간이 지나면 자동으로 로그아웃되고, 작품을 올린 뒤 로그아웃을 크게 권해요.</p></div><button class="tgl" id="sdTgl" role="switch" aria-checked="false" aria-label="공용 기기 모드"></button></div>
     <div class="menu">
       <p class="mh">계정</p>
@@ -1012,7 +1013,7 @@ function applyData(d){
   if (sig === S.sig) return;
   S.sig = sig; S.posts = d.posts.filter(p => p.author_role !== 'teacher'); S.tposts = d.posts.filter(p => p.author_role === 'teacher');
   S.assign = d.assignments || []; if (S.aid !== 'all' && !asgOf(S.aid)) S.aid = 'all';
-  S.comments = d.comments; S.crossClass = !!d.crossClass; S.shared = !!d.sharedDevice; S.mosaic = d.mosaic || []; S.snippets = d.snippets || [];
+  S.comments = d.comments; S.crossClass = !!d.crossClass; S.shared = !!d.sharedDevice; S.commentsOff = !!d.commentsOff; S.mosaic = d.mosaic || []; S.snippets = d.snippets || [];
   render(); checkIdle();
   if (S.open) renderDetail(true);
 }
@@ -1026,7 +1027,7 @@ function load(){
 async function loadNow(){
   try {
     const d = await admin('feed');
-    applyData({ posts: d.posts || [], comments: d.comments || [], assignments: d.assignments || [], crossClass: d.crossClass, sharedDevice: d.sharedDevice, mosaic: d.mosaic, snippets: d.snippets });
+    applyData({ posts: d.posts || [], comments: d.comments || [], assignments: d.assignments || [], crossClass: d.crossClass, sharedDevice: d.sharedDevice, commentsOff: d.commentsOff, mosaic: d.mosaic, snippets: d.snippets });
   } catch(e){ toast(errMsg(e)); }
 }
 /* 다른 사람이 글·댓글을 올리면 알림(board_ping)이 와요. 한 반이 동시에 댓글을 달면 알림이 수백 번 오고,
@@ -1267,6 +1268,7 @@ document.querySelectorAll('#setOv .mi').forEach(b => b.addEventListener('click',
 function syncSettings(){
   $('#ccTgl').setAttribute('aria-checked', !!S.crossClass);
   $('#sdTgl').setAttribute('aria-checked', !!S.shared);
+  $('#cmTgl').setAttribute('aria-checked', !S.commentsOff);
 }
 $('#setBtn').onclick = () => { syncSettings(); openOv('#setOv'); };
 async function setFlag(btn, key, next, ask, done){
@@ -1279,6 +1281,9 @@ async function setFlag(btn, key, next, ask, done){
 $('#ccTgl').onclick = () => { const next = !S.crossClass; setFlag($('#ccTgl'), 'cross_class_view', next,
   next ? '학생들이 다른 반 작품도 볼 수 있게 할까요? (댓글은 자기 반 작품에만 달 수 있어요)' : '학생들이 자기 반 작품만 보게 할까요?',
   next ? '이제 학생들이 다른 반 작품도 볼 수 있어요.' : '이제 학생들은 자기 반 작품만 볼 수 있어요.'); };
+$('#cmTgl').onclick = () => { const off = !S.commentsOff; setFlag($('#cmTgl'), 'comments_off', off,
+  off ? '학생 댓글을 막을까요? 이미 단 댓글은 그대로 보이고, 선생님 피드백은 계속 남길 수 있어요.' : '학생들이 다시 댓글을 달 수 있게 할까요?',
+  off ? '학생 댓글을 막았어요.' : '이제 학생들이 댓글을 달 수 있어요.'); };
 $('#sdTgl').onclick = () => { const next = !S.shared; setFlag($('#sdTgl'), 'shared_device', next,
   next ? '공용 기기 모드를 켤까요? 지금부터 로그인하는 학생은 2시간 뒤 자동으로 로그아웃돼요.' : '공용 기기 모드를 끌까요? 지금부터 로그인하는 학생은 60일 동안 로그인이 유지돼요.',
   next ? '공용 기기 모드를 켰어요.' : '공용 기기 모드를 껐어요.'); };
@@ -1550,8 +1555,9 @@ function renderDetail(keepDraft){
   const ids = S.listIds || [], idx = ids.indexOf(p.id);
   const navHtml = idx < 0 || ids.length < 2 ? '' : `<button class="nav prev" id="dPrev" aria-label="이전 작품" ${idx === 0 ? 'disabled' : ''}>◀</button><button class="nav next" id="dNext" aria-label="다음 작품" ${idx === ids.length - 1 ? 'disabled' : ''}>▶</button><span class="dcount">${idx + 1} / ${ids.length}</span>`;
   // 학생은 자기 반 작품에만 댓글을 달 수 있어요. 선생님 게시물에는 댓글이 없어요 (서버에서도 막아요).
-  const canComment = !tp && (S.pw || !S.me || classOf(S.me.id) === classOf(p.student_id));
-  const footNote = tp ? '선생님이 올린 예시·공지예요.' : '다른 반 작품은 감상만 할 수 있고 댓글은 달 수 없어요.';
+  // 교사가 '학생 댓글 허용'을 끄면 학생에게는 입력칸 대신 안내만 보여요.
+  const canComment = !tp && (S.pw || ((!S.me || classOf(S.me.id) === classOf(p.student_id)) && !S.commentsOff));
+  const footNote = tp ? '선생님이 올린 예시·공지예요.' : S.commentsOff ? '지금은 선생님이 댓글 달기를 막아 두었어요.' : '다른 반 작품은 감상만 할 수 있고 댓글은 달 수 없어요.';
   $('#detail').classList.toggle('noimg', !p.image_path);
   const html = `
     <button class="close" id="dClose" aria-label="닫기">×</button>
@@ -1580,7 +1586,9 @@ function renderDetail(keepDraft){
   if (keepDraft && det.dataset.post === p.id && oldFoot) {
     const tmp = document.createElement('div'); tmp.innerHTML = html;
     const newFoot = tmp.querySelector('.dfoot');
-    if (!!newFoot.querySelector('#cText') !== !!oldFoot.querySelector('#cText')) oldFoot.replaceWith(newFoot); // 댓글 가능 여부가 바뀐 경우만
+    const hadInput = !!oldFoot.querySelector('#cText');
+    // 댓글 가능 여부가 바뀌었거나, 입력칸 없이 안내만 있을 때 안내가 바뀐 경우만 바꿔요.
+    if (hadInput !== !!newFoot.querySelector('#cText') || (!hadInput && oldFoot.innerHTML !== newFoot.innerHTML)) oldFoot.replaceWith(newFoot);
     for (const sel of ['.dimg', '.ph', '#dscroll']) {
       const a = det.querySelector(sel), b = tmp.querySelector(sel);
       if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;

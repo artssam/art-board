@@ -58,7 +58,7 @@ async function config(key: string) {
   const { data } = await db.from("board_config").select("value").eq("key", key).maybeSingle();
   return data?.value ?? "";
 }
-const FLAGS = ["cross_class_view", "shared_device"];
+const FLAGS = ["cross_class_view", "shared_device", "comments_off"];
 const cut = (v: unknown, n: number) => String(v ?? "").replace(/\r\n/g, "\n").trim().slice(0, n);
 async function openAssignment(id: unknown, mustBeOpen: boolean) {
   const { data } = await db.from("board_assignments").select("id, open").eq("id", String(id ?? "")).maybeSingle();
@@ -126,6 +126,7 @@ Deno.serve(async (req) => {
           assignments: teacher || viewer ? (ar.data ?? []) : [],
           crossClass,
           sharedDevice: cfg("shared_device") === "1",
+          commentsOff: cfg("comments_off") === "1",
           snippets: teacher ? (() => { try { return JSON.parse(cfg("feedback_snippets") || "[]"); } catch { return []; } })() : [],
           // 로그인 첫 화면 배경: 다른 반 보기가 켜져 있을 때만 작품 썸네일을 보여 줘요.
           mosaic: crossClass ? posts.filter((p) => p.author_role === "student").slice(0, 14).map((p) => p.thumb_path) : [],
@@ -237,6 +238,8 @@ Deno.serve(async (req) => {
         const u = await me(b.token);
         const body = String(b.body ?? "").trim().slice(0, 500);
         if (!body) throw new Fail("댓글 내용을 적어 주세요.");
+        // 교사 메뉴의 '학생 댓글 허용'을 끄면 학생 댓글을 받지 않아요 (선생님 피드백은 그대로).
+        if ((await config("comments_off")) === "1") throw new Fail("지금은 선생님이 댓글 달기를 막아 두었어요.");
         const { data: p } = await db.from("board_posts").select("student_id, author_role").eq("id", b.postId).maybeSingle();
         if (!p) throw new Fail("지워진 작품이에요.");
         if (p.author_role === "teacher") throw new Fail("선생님 게시물에는 댓글을 달 수 없어요.");
