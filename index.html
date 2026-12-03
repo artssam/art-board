@@ -101,6 +101,10 @@ main{max-width:935px;margin:0 auto;padding:6px 0 90px}
 .g .ov{position:absolute;inset:0;background:rgba(0,0,0,.35);color:#fff;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:800;font-size:16px;opacity:0;transition:opacity .15s}
 .g .ov svg{width:20px;height:20px}
 .g:hover .ov,.g:focus-visible .ov{opacity:1}
+/* 교사 모아 보기: 왼쪽 위 학번·이름 */
+.g .gname{position:absolute;top:5px;left:5px;z-index:1;max-width:calc(100% - 10px);padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:700;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.g .gname.withfb{max-width:calc(100% - 34px)}
+@media (max-width:480px){.g .gname{top:4px;left:4px;padding:1px 5px;font-size:10px;letter-spacing:-.02em}.g .gname.withfb{max-width:calc(100% - 28px)}}
 .g .fbmark{position:absolute;top:6px;right:6px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .g .fbmark .ver{width:18px;height:18px}
 
@@ -1489,6 +1493,7 @@ function render(){
       return `<button class="g" data-post="${p.id}" aria-label="${esc(p.title)}, ${t ? '선생님' : esc(p.name)}">
         <img src="${pub(p.thumb_path)}" alt="" loading="lazy">
         ${p.pinned ? '<span class="pinmark" aria-hidden="true">📌</span>' : ''}
+        ${S.pw && !t ? `<span class="gname${fb ? ' withfb' : ''}">${esc(p.student_id)} ${esc(p.name)}</span>` : ''}
         ${fb ? `<span class="fbmark">${VER}</span>` : ''}
         ${t ? '' : `<span class="ov">${CMT} ${cs.length}</span>`}</button>`;
     }).join('');
